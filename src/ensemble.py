@@ -342,8 +342,8 @@ class AdaptiveClusteringEnsemble:
         labels = np.full(n_instances, -1, dtype=int)
         labels[certain] = np.argmax(s_x[certain], axis=1)
 
-        # For each cluster, compute the mean normalized similarity (rho_g) to determine the cluster's "certainty"
-        rho = self._cluster_certainty(theta_1, s_x)  # Cluster mean normalized affinity rho_g
+        # Compute cluster baseline mean rho_g on the same [0, 1] scale as s_x
+        rho = np.zeros(k)
         cluster_counts = np.zeros(k, dtype=int)
         sum_squared_deviations = np.zeros(k)
         cluster_variance = np.zeros(k)
@@ -352,20 +352,47 @@ class AdaptiveClusteringEnsemble:
             certain_members = np.where(certain & (labels == cluster_idx))[0]
             cluster_counts[cluster_idx] = len(certain_members)
             if cluster_counts[cluster_idx] > 0:
+                rho[cluster_idx] = float(np.mean(s_x[certain_members, cluster_idx]))
                 deviations = s_x[certain_members, cluster_idx] - rho[cluster_idx]
-                sum_squared_deviations[cluster_idx] = np.sum(deviations ** 2)
+                sum_squared_deviations[cluster_idx] = float(np.sum(deviations ** 2))
                 cluster_variance[cluster_idx] = sum_squared_deviations[cluster_idx] / cluster_counts[cluster_idx]
+            else:
+                positive_rows = s_x[:, cluster_idx] > 0
+                rho[cluster_idx] = float(np.mean(s_x[positive_rows, cluster_idx])) if np.any(positive_rows) else 0.0
+
+        # Process uncertain boundary samples from highest peak affinity to lowest
+        uncertain_indices = np.where(~certain)[0]
+        if uncertain_indices.size > 0:
+            uncertain_indices = uncertain_indices[np.argsort(-np.max(s_x[uncertain_indices], axis=1))]
+
+        uniform_baseline = 1.0 / k if k > 0 else 0.0
 
         # Assign each uncertain boundary sample to the cluster whose variance changes least
-        for sample_idx in np.where(~certain)[0]:
-            candidate_sum_sq = sum_squared_deviations + (s_x[sample_idx] - rho) ** 2
-            candidate_variance = candidate_sum_sq / (cluster_counts + 1)
-            best_cluster = int(np.argmin(np.abs(candidate_variance - cluster_variance)))
+        for sample_idx in uncertain_indices:
+            affinities = s_x[sample_idx]
+            peak_affinity = float(np.max(affinities))
+
+            # Only clusters competitive with this sample's own best cluster are valid contenders
+            if peak_affinity > 0:
+                valid = affinities >= self.alpha_2 * peak_affinity
+            else:
+                valid = np.ones(k, dtype=bool)
+
+            # Seed any still-empty valid cluster with its strongest candidate before variance tie-breaking
+            empty_valid = valid & (cluster_counts == 0)
+            if np.any(empty_valid):
+                empty_candidates = np.where(empty_valid)[0]
+                best_cluster = int(empty_candidates[np.argmax(affinities[empty_candidates])])
+            else:
+                candidate_sum_sq = sum_squared_deviations + (affinities - rho) ** 2
+                candidate_variance = candidate_sum_sq / (cluster_counts + 1)
+                variance_delta = np.where(valid, np.abs(candidate_variance - cluster_variance), np.inf)
+                best_cluster = int(np.argmin(variance_delta))
 
             labels[sample_idx] = best_cluster
             cluster_counts[best_cluster] += 1
-            sum_squared_deviations[best_cluster] = candidate_sum_sq[best_cluster]
-            cluster_variance[best_cluster] = candidate_variance[best_cluster]
+            sum_squared_deviations[best_cluster] += (affinities[best_cluster] - rho[best_cluster]) ** 2
+            cluster_variance[best_cluster] = sum_squared_deviations[best_cluster] / cluster_counts[best_cluster]
 
         return labels
 
