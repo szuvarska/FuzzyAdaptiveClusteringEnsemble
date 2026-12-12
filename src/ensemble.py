@@ -365,8 +365,6 @@ class AdaptiveClusteringEnsemble:
         if uncertain_indices.size > 0:
             uncertain_indices = uncertain_indices[np.argsort(-np.max(s_x[uncertain_indices], axis=1))]
 
-        uniform_baseline = 1.0 / k if k > 0 else 0.0
-
         # Assign each uncertain boundary sample to the cluster whose variance changes least
         for sample_idx in uncertain_indices:
             affinities = s_x[sample_idx]
