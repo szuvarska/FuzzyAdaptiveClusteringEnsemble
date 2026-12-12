@@ -1,10 +1,23 @@
-"""Adaptive Clustering Ensemble (ACE) with pluggable crisp (K-Means) or fuzzy (FCM) base members."""
+"""
+Adaptive Clustering Ensemble (ACE) with pluggable crisp (K-Means) or fuzzy (FCM) base members.
+
+Pipeline Overview:
+  1. Stage 1 (stage1_transformation):
+     Fits m_partitions base clusterers on random subsamples (half on 70% of samples,
+     half on 70% of features) and stacks their membership columns into one matrix.
+  2. Stage 2 (stage2_consensus_merging):
+     Computes pairwise correlation between clusters from different base partitions and
+     greedily merges the most similar pairs until k_clusters consensus clusters remain.
+  3. Stage 3 (stage3_hard_clustering):
+     Normalizes each sample's consensus memberships so each row sums to 1.0. Samples whose
+     strongest cluster affinity exceeds alpha_2 are assigned directly; remaining uncertain
+     boundary samples are assigned sequentially to whichever cluster's membership variance
+     changes the least.
+"""
 from dataclasses import dataclass
 import numpy as np
 
 from src.models import BaseMemberClusterer
-
-_EPS = 1e-9
 
 
 def normalized_similarity(theta: np.ndarray) -> np.ndarray:
@@ -16,17 +29,17 @@ def normalized_similarity(theta: np.ndarray) -> np.ndarray:
 @dataclass
 class _MergeState:
     """Mutable slot buffer for incremental Stage 2 cluster merging."""
-    cols_T: np.ndarray
-    sizes: np.ndarray
-    active: np.ndarray
-    cand: np.ndarray
-    best_col: np.ndarray
-    best_val: np.ndarray
-    next_slot: int
-    n_active: int
-    use_mask: bool
-    origin_mask: np.ndarray | None = None
-    origin: np.ndarray | None = None
+    cluster_vectors: np.ndarray  # Shape (max_slots, n_samples); row-major for fast slicing
+    cluster_sizes: np.ndarray  # Total membership mass (cardinality) per slot
+    is_active: np.ndarray  # True while a cluster slot has not yet been merged
+    candidate_scores: np.ndarray  # Upper-triangular valid pairwise correlations; -inf if disallowed
+    best_partner_idx: np.ndarray  # Cached slot index of each cluster's best merge partner
+    best_partner_score: np.ndarray  # Cached correlation score with `best_partner_idx`
+    next_free_slot: int  # Next unused slot index where a merged cluster will be written
+    n_active_clusters: int  # Count of currently active (unmerged) clusters
+    use_bitmask: bool  # True when n_partitions <= 64 so origin tracking fits in uint64
+    source_partition_bits: np.ndarray | None = None  # Bitmask of base partitions inside each slot
+    source_partition_flags: np.ndarray | None = None  # Boolean fallback when n_partitions > 64
 
 
 class AdaptiveClusteringEnsemble:
@@ -35,29 +48,33 @@ class AdaptiveClusteringEnsemble:
     def __init__(self, base_member: BaseMemberClusterer, m_partitions: int, k_clusters: int,
                  variable_k: bool = False, sampling_ratio: float = 0.7, alpha_1: float = 0.8,
                  alpha_1_min: float = 0.6, alpha_2: float = 0.7, delta_alpha: float = 0.1, random_state: int = 42):
-        self.base_member = base_member
-        self.metrics = base_member.get_metrics_strategy()
-        self.m_partitions = m_partitions
-        self.k_clusters = k_clusters
-        self.variable_k = variable_k
-        self.sampling_ratio = sampling_ratio
-        self.alpha_1_initial = alpha_1
-        self.alpha_1_min = alpha_1_min
-        self.alpha_2 = alpha_2
-        self.delta_alpha = delta_alpha
+        self.base_member = base_member  # Base clusterer wrapper
+        self.metrics = base_member.get_metrics_strategy()  # Cardinality & set-correlation formulas
+        self.m_partitions = m_partitions  # Number of base clustering runs in the ensemble
+        self.k_clusters = k_clusters  # Desired final number of consensus clusters
+        self.variable_k = variable_k  # If True, each base run draws k randomly from [k - 2, k + 2]
+        self.sampling_ratio = sampling_ratio  # Fraction of instances or features sampled per base run
+        self.alpha_1_initial = alpha_1  # Initial correlation threshold required to merge clusters
+        self.alpha_1_min = alpha_1_min  # Lowest correlation allowed when relaxing merging to reach k
+        self.alpha_2 = alpha_2  # Minimum normalized affinity for a sample to be "certain"
+        self.delta_alpha = delta_alpha  # Increment added to merge threshold if < k clusters form
         self.random_state = random_state
-        self.partition_ids_ = None
-        self.final_alpha_1_ = None
-        self.n_uncertain_ = None
-        self.uncertain_ratio_ = None
+
+        # Diagnostic & state attributes populated during fit_predict / stage calls
+        self.partition_ids_ = None  # 1D array mapping each initial Theta_1 column to its base partition index
+        self.final_alpha_1_ = None  # Upper merge threshold after any upward delta_alpha adjustments
+        self.n_uncertain_ = None  # Count of boundary samples with max(S_x) <= alpha_2 routed to variance assignment
+        self.uncertain_ratio_ = None  # Fraction of all samples routed to Stage 3 variance assignment
 
     def _cluster_certainty(self, theta: np.ndarray, s_x: np.ndarray) -> np.ndarray:
-        """rho_g = sum(S_x[:, g]) / |C_g| for every cluster g."""
+        """
+        Computes average normalized affinity rho_g for each cluster g.
+        """
         rho = np.zeros(theta.shape[1])
-        for g in range(theta.shape[1]):
-            size = self.metrics.cardinality(theta[:, g])
-            if size > 0:
-                rho[g] = np.sum(s_x[:, g]) / size
+        for cluster_idx in range(theta.shape[1]):
+            cluster_mass = self.metrics.cardinality(theta[:, cluster_idx])
+            if cluster_mass > 0:
+                rho[cluster_idx] = np.sum(s_x[:, cluster_idx]) / cluster_mass
         return rho
 
     # ------------------------------------------------------------------ Stage 1
@@ -98,252 +115,226 @@ class AdaptiveClusteringEnsemble:
         return self.metrics.set_correlation_matrix(theta, theta, n)
 
     def _init_merge_state(self, theta: np.ndarray, partition_ids, scores: np.ndarray, alpha: float) -> _MergeState:
-        """Initializes contiguous slot buffers and initial valid candidate scores >= alpha."""
-        n, c0 = theta.shape
-        n_slots = 2 * c0 - 1  # at most c0 - 1 merges
-        cols_T = np.zeros((n_slots, n), dtype=theta.dtype)
-        cols_T[:c0] = theta.T
-        sizes = np.zeros(n_slots)
-        sizes[:c0] = self.metrics.cardinalities(theta)
+        """Initializes contiguous slot buffers and initial valid candidate scores >= `alpha`."""
+        n_samples, n_initial = theta.shape
+        max_slots = 2 * n_initial - 1
+        cluster_vectors = np.zeros((max_slots, n_samples), dtype=theta.dtype)
+        cluster_vectors[:n_initial] = theta.T
+        cluster_sizes = np.zeros(max_slots)
+        cluster_sizes[:n_initial] = self.metrics.cardinalities(theta)
 
-        _, partition = np.unique(partition_ids, return_inverse=True)
-        n_partitions = int(partition.max()) + 1 if c0 > 0 else 0
-        use_mask = n_partitions <= 64
-        if use_mask:
-            origin_mask = np.zeros(n_slots, dtype=np.uint64)
-            origin_mask[:c0] = np.uint64(1) << partition.astype(np.uint64)
-            origin = None
+        _, partition_indices = np.unique(partition_ids, return_inverse=True)
+        n_partitions = int(partition_indices.max()) + 1 if n_initial > 0 else 0
+        use_bitmask = n_partitions <= 64
+        if use_bitmask:
+            # bitmask of base partitions contributing to each cluster slot; 1 bit per partition
+            # example: in case of 3 partitions, a cluster from partition 0 and 2 would have bitmask 101
+            source_partition_bits = np.zeros(max_slots, dtype=np.uint64)
+            source_partition_bits[:n_initial] = np.uint64(1) << partition_indices.astype(np.uint64)
+            source_partition_flags = None
         else:
-            origin_mask = None
-            origin = np.zeros((n_slots, n_partitions), dtype=bool)
-            origin[np.arange(c0), partition] = True
+            source_partition_bits = None
+            source_partition_flags = np.zeros((max_slots, n_partitions), dtype=bool)
+            source_partition_flags[np.arange(n_initial), partition_indices] = True
 
-        active = np.zeros(n_slots, dtype=bool)
-        active[:c0] = True
+        is_active = np.zeros(max_slots, dtype=bool) # true while a cluster slot has not yet been merged
+        is_active[:n_initial] = True
 
-        allowed = (partition[:, None] != partition[None, :]) & (scores >= alpha) & (scores > -1)
-        cand = np.full((n_slots, n_slots), -np.inf)
-        cand[:c0, :c0] = np.where(np.triu(allowed, k=1), scores, -np.inf)
-        best_col = np.argmax(cand, axis=1)
-        best_val = cand[np.arange(n_slots), best_col]
+        from_different_partitions = partition_indices[:, None] != partition_indices[None, :] # compare every pair of initial clusters
+        is_valid_pair = from_different_partitions & (scores >= alpha) & (scores > -1)
+        candidate_scores = np.full((max_slots, max_slots), -np.inf)
+        candidate_scores[:n_initial, :n_initial] = np.where(np.triu(is_valid_pair, k=1), scores, -np.inf)
+        best_partner_idx = np.argmax(candidate_scores, axis=1)
+        best_partner_score = candidate_scores[np.arange(max_slots), best_partner_idx]
 
         return _MergeState(
-            cols_T=cols_T,
-            sizes=sizes,
-            active=active,
-            cand=cand,
-            best_col=best_col,
-            best_val=best_val,
-            next_slot=c0,
-            n_active=c0,
-            use_mask=use_mask,
-            origin_mask=origin_mask,
-            origin=origin,
+            cluster_vectors=cluster_vectors,
+            cluster_sizes=cluster_sizes,
+            is_active=is_active,
+            candidate_scores=candidate_scores,
+            best_partner_idx=best_partner_idx,
+            best_partner_score=best_partner_score,
+            next_free_slot=n_initial,
+            n_active_clusters=n_initial,
+            use_bitmask=use_bitmask,
+            source_partition_bits=source_partition_bits,
+            source_partition_flags=source_partition_flags,
         )
 
     def _step_merges(self, state: _MergeState, alpha: float, n: int, min_clusters: int = 1) -> None:
         """
-        Repeatedly merges the most correlated pair (score >= alpha) of clusters from disjoint partitions.
-        Mutates `state` in place so merging can resume later at a lower threshold without recomputing.
+        Greedily merges the highest-correlation valid pair (score >= `alpha`) from disjoint
+        base partitions until no valid pair remains or `min_clusters` active clusters are left.
         """
-        n_slots = state.cols_T.shape[0]
-        cols_T = state.cols_T
-        sizes = state.sizes
-        active = state.active
-        cand = state.cand
-        best_col = state.best_col
-        best_val = state.best_val
+        max_slots = state.cluster_vectors.shape[0]
+        vectors = state.cluster_vectors
+        sizes = state.cluster_sizes
+        is_active = state.is_active
+        scores = state.candidate_scores
+        best_partner = state.best_partner_idx
+        best_score = state.best_partner_score
 
-        for new in range(state.next_slot, n_slots):
-            if state.n_active <= min_clusters:
-                state.next_slot = new
+        for merged_slot in range(state.next_free_slot, max_slots):
+            if state.n_active_clusters <= min_clusters:
+                state.next_free_slot = merged_slot
                 return
-            i = int(np.argmax(best_val[:new]))
-            if best_val[i] == -np.inf:
-                state.next_slot = new
+            left_idx = int(np.argmax(best_score[:merged_slot]))
+            if best_score[left_idx] == -np.inf:
+                state.next_free_slot = merged_slot
                 return
-            j = int(best_col[i])
+            right_idx = int(best_partner[left_idx])
 
-            merged = cols_T[i] + cols_T[j]
-            active[i] = False
-            active[j] = False
-            cand[i, :new] = -np.inf
-            cand[j, :new] = -np.inf
-            cand[:new, i] = -np.inf
-            cand[:new, j] = -np.inf
-            best_val[i] = -np.inf
-            best_val[j] = -np.inf
+            merged_vector = vectors[left_idx] + vectors[right_idx]
+            is_active[left_idx] = False
+            is_active[right_idx] = False
+            scores[left_idx, :merged_slot] = -np.inf
+            scores[right_idx, :merged_slot] = -np.inf
+            scores[:merged_slot, left_idx] = -np.inf
+            scores[:merged_slot, right_idx] = -np.inf
+            best_score[left_idx] = -np.inf
+            best_score[right_idx] = -np.inf
 
-            stale = np.where(active[:new] & ((best_col[:new] == i) | (best_col[:new] == j)))[0]
-            if stale.size:
-                sub = cand[stale, :new]
-                idx = np.argmax(sub, axis=1)
-                best_col[stale] = idx
-                best_val[stale] = sub[np.arange(stale.size), idx]
+            # Rescan best partner only for active rows whose previous best partner just got merged
+            affected_rows = np.where(
+                is_active[:merged_slot]
+                & ((best_partner[:merged_slot] == left_idx) | (best_partner[:merged_slot] == right_idx))
+            )[0]
+            if affected_rows.size:
+                row_slice = scores[affected_rows, :merged_slot]
+                new_best_cols = np.argmax(row_slice, axis=1)
+                best_partner[affected_rows] = new_best_cols
+                best_score[affected_rows] = row_slice[np.arange(affected_rows.size), new_best_cols]
 
-            cols_T[new] = merged
-            sizes[new] = self.metrics.cardinality(merged)
-            active[new] = True
+            vectors[merged_slot] = merged_vector
+            sizes[merged_slot] = self.metrics.cardinality(merged_vector)
+            is_active[merged_slot] = True
 
-            if state.use_mask:
-                merged_mask = state.origin_mask[i] | state.origin_mask[j]
-                state.origin_mask[new] = merged_mask
-                valid_rows = np.where(active[:new] & ((state.origin_mask[:new] & merged_mask) == 0))[0]
+            # Only score against active clusters sharing zero source base partitions
+            if state.use_bitmask:
+                merged_bits = state.source_partition_bits[left_idx] | state.source_partition_bits[right_idx]
+                state.source_partition_bits[merged_slot] = merged_bits
+                disjoint_rows = np.where(
+                    is_active[:merged_slot] & ((state.source_partition_bits[:merged_slot] & merged_bits) == 0)
+                )[0]
             else:
-                merged_origin = state.origin[i] | state.origin[j]
-                state.origin[new] = merged_origin
-                valid_rows = np.where(active[:new] & ~np.any(state.origin[:new] & merged_origin, axis=1))[0]
+                merged_flags = state.source_partition_flags[left_idx] | state.source_partition_flags[right_idx]
+                state.source_partition_flags[merged_slot] = merged_flags
+                disjoint_rows = np.where(
+                    is_active[:merged_slot] & ~np.any(state.source_partition_flags[:merged_slot] & merged_flags, axis=1)
+                )[0]
 
-            if valid_rows.size:
-                score = self.metrics.set_correlation_matrix(
-                    cols_T[valid_rows].T, merged[:, None], n, sizes[valid_rows], sizes[[new]]
+            if disjoint_rows.size:
+                new_pair_scores = self.metrics.set_correlation_matrix(
+                    vectors[disjoint_rows].T, merged_vector[:, None], n, sizes[disjoint_rows], sizes[[merged_slot]]
                 )[:, 0]
-                ok = (score >= alpha) & (score > -1)
-                valid_ok = valid_rows[ok]
-                if valid_ok.size:
-                    s_ok = score[ok]
-                    cand[valid_ok, new] = s_ok
-                    better = s_ok > best_val[valid_ok]
-                    upd = valid_ok[better]
-                    best_val[upd] = s_ok[better]
-                    best_col[upd] = new
+                passes_threshold = (new_pair_scores >= alpha) & (new_pair_scores > -1)
+                mergeable_rows = disjoint_rows[passes_threshold]
+                if mergeable_rows.size:
+                    mergeable_scores = new_pair_scores[passes_threshold]
+                    scores[mergeable_rows, merged_slot] = mergeable_scores
+                    improved = mergeable_scores > best_score[mergeable_rows]
+                    rows_to_update = mergeable_rows[improved]
+                    best_score[rows_to_update] = mergeable_scores[improved]
+                    best_partner[rows_to_update] = merged_slot
 
-            state.n_active -= 1
-
-        state.next_slot = n_slots
+            state.n_active_clusters -= 1
+        state.next_free_slot = max_slots
 
     def _relax_threshold(self, state: _MergeState, alpha_low: float, n: int) -> None:
-        """Unlocks active pairs with similarity in [alpha_low, alpha_prev) to continue merging."""
-        act_idx = np.where(state.active[:state.next_slot])[0]
-        if act_idx.size <= 1:
+        """Unlocks remaining active pairs with correlation in [alpha_low, alpha_prev) to continue merging."""
+        active_indices = np.where(state.is_active[:state.next_free_slot])[0]
+        if active_indices.size <= 1:
             return
-        sub_cols = state.cols_T[act_idx].T
-        sub_sizes = state.sizes[act_idx]
-        sub_scores = self.metrics.set_correlation_matrix(sub_cols, sub_cols, n, sub_sizes, sub_sizes)
-        if state.use_mask:
-            disjoint = (state.origin_mask[act_idx, None] & state.origin_mask[None, act_idx]) == 0
+        active_vectors = state.cluster_vectors[active_indices].T
+        active_sizes = state.cluster_sizes[active_indices]
+        active_scores = self.metrics.set_correlation_matrix(
+            active_vectors, active_vectors, n, active_sizes, active_sizes
+        )
+        if state.use_bitmask:
+            from_different_partitions = (
+                state.source_partition_bits[active_indices, None] & state.source_partition_bits[None, active_indices]
+            ) == 0
         else:
-            disjoint = ~np.any(state.origin[act_idx, None] & state.origin[None, act_idx], axis=2)
+            from_different_partitions = ~np.any(
+                state.source_partition_flags[active_indices, None] & state.source_partition_flags[None, active_indices],
+                axis=2,
+            )
 
-        ok = np.triu(disjoint & (sub_scores >= alpha_low) & (sub_scores > -1), k=1)
-        state.cand[np.ix_(act_idx, act_idx)] = np.where(ok, sub_scores, -np.inf)
-        sub = state.cand[act_idx, :state.next_slot]
-        idx = np.argmax(sub, axis=1)
-        state.best_col[act_idx] = idx
-        state.best_val[act_idx] = sub[np.arange(act_idx.size), idx]
+        is_valid_pair = np.triu(
+            from_different_partitions & (active_scores >= alpha_low) & (active_scores > -1),
+            k=1,
+        )
+        state.candidate_scores[np.ix_(active_indices, active_indices)] = np.where(is_valid_pair, active_scores, -np.inf)
+        active_row_slice = state.candidate_scores[active_indices, :state.next_free_slot]
+        new_best_cols = np.argmax(active_row_slice, axis=1)
+        state.best_partner_idx[active_indices] = new_best_cols
+        state.best_partner_score[active_indices] = active_row_slice[np.arange(active_indices.size), new_best_cols]
 
     def _merge_until_stable(self, theta: np.ndarray, partition_ids, scores: np.ndarray, alpha: float,
                             n: int, min_clusters: int = 1) -> np.ndarray:
-        """Merges pairs with correlation >= alpha until stable or `min_clusters` remain."""
+        """Merges pairs with correlation >= `alpha` until stable or `min_clusters` remain."""
         state = self._init_merge_state(theta, partition_ids, scores, alpha)
         self._step_merges(state, alpha, n, min_clusters=min_clusters)
-        return state.cols_T[state.active].T
-
-    # def _merge_until_stable(self, theta: np.ndarray, partition_ids, scores: np.ndarray, alpha: float,
-    #                         n: int, min_clusters: int = 1) -> np.ndarray:
-    #     """
-    #     Repeatedly merges the most correlated pair (score >= alpha) of clusters from disjoint partitions;
-    #     the merged cluster replaces the pair at the end of the column order. Ties go to the first pair in
-    #     (i, j) row-major order.
-    #
-    #     Columns live in fixed slots (a merge kills two slots and fills the next free one), so slot order
-    #     always equals column order. Each row keeps its best candidate, so a merge only re-scores the new
-    #     column and re-scans the rows whose best partner was removed.
-    #     """
-    #     c0 = theta.shape[1]
-    #     n_slots = 2 * c0 - 1  # at most c0 - 1 merges
-    #     cols = np.zeros((n, n_slots))
-    #     cols[:, :c0] = theta
-    #     sizes = np.zeros(n_slots)
-    #     sizes[:c0] = self.metrics.cardinalities(theta)
-    #     _, partition = np.unique(partition_ids, return_inverse=True)
-    #     origin = np.zeros((n_slots, partition.max() + 1), dtype=bool)  # source partitions of every slot
-    #     origin[np.arange(c0), partition] = True
-    #     active = np.zeros(n_slots, dtype=bool)
-    #     active[:c0] = True
-    #
-    #     allowed = (partition[:, None] != partition[None, :]) & (scores >= alpha) & (scores > -1)
-    #     cand = np.full((n_slots, n_slots), -np.inf)
-    #     cand[:c0, :c0] = np.where(np.triu(allowed, k=1), scores, -np.inf)
-    #     best_col = np.argmax(cand, axis=1)
-    #     best_val = cand[np.arange(n_slots), best_col]
-    #
-    #     n_active = c0
-    #     for new in range(c0, n_slots):
-    #         if n_active <= min_clusters:
-    #             break
-    #         i = int(np.argmax(best_val))
-    #         if best_val[i] == -np.inf:
-    #             break
-    #         j = int(best_col[i])
-    #
-    #         merged, merged_origin = cols[:, i] + cols[:, j], origin[i] | origin[j]
-    #         active[[i, j]] = False
-    #         cand[[i, j], :] = -np.inf
-    #         cand[:, [i, j]] = -np.inf
-    #         best_val[[i, j]] = -np.inf
-    #         for r in np.where(active & np.isin(best_col, [i, j]))[0]:
-    #             best_col[r] = np.argmax(cand[r])
-    #             best_val[r] = cand[r, best_col[r]]
-    #
-    #         cols[:, new], sizes[new], origin[new], active[new] = merged, self.metrics.cardinality(merged), \
-    #             merged_origin, True
-    #         rows = np.where(active[:new])[0]
-    #         score = self.metrics.set_correlation_matrix(cols[:, rows], merged[:, None], n,
-    #                                                     sizes[rows], sizes[[new]])[:, 0]
-    #         ok = ~(origin[rows] & merged_origin).any(axis=1) & (score >= alpha) & (score > -1)
-    #         cand[rows, new] = np.where(ok, score, -np.inf)
-    #         better = cand[rows, new] > best_val[rows]
-    #         best_val[rows[better]] = cand[rows[better], new]
-    #         best_col[rows[better]] = new
-    #         n_active -= 1
-    #     return cols[:, active]
+        return state.cluster_vectors[state.is_active].T
 
     def stage2_consensus_merging(self, theta_1_initial: np.ndarray, n_instances: int, partition_ids=None):
         """Merges candidate clusters until k remain. Returns (Theta_1 kept, Theta_2 eliminated)."""
         if partition_ids is None:
-            partition_ids = getattr(self, "partition_ids_", None)
+            partition_ids = self.partition_ids_
         if partition_ids is None or len(partition_ids) != theta_1_initial.shape[1]:
-            raise ValueError("partition_ids must give the source partition of every Theta_1 column; "
-                             "run stage1_transformation first or pass them explicitly.")
+            raise ValueError(
+                "partition_ids must give the source partition of every Theta_1 column; "
+                "run stage1_transformation first or pass them explicitly."
+            )
 
-        scores = self._pair_scores(theta_1_initial, n_instances)  # independent of alpha, computed once
+        # computing all pairwise scores between clusters
+        scores = self._pair_scores(theta_1_initial, n_instances)
         alpha = self.alpha_1_initial
         while True:
             state = self._init_merge_state(theta_1_initial, partition_ids, scores, alpha)
             self._step_merges(state, alpha, n_instances)
-            if state.n_active >= self.k_clusters:
+            if state.n_active_clusters >= self.k_clusters:
                 break
+            # too few clusters left -> restarting stage 2 after increasing alpha
             alpha += self.delta_alpha
             if alpha > 1.0:
                 raise ValueError("Cannot resolve clusters: Merging threshold exceeded 1.0 limit.")
 
-        # If still > k, resume merging down to alpha_1_min from the current state (stopping at k)
-        if state.n_active > self.k_clusters and self.alpha_1_min < alpha:
+        # If too many clusters remain, relax threshold down to `alpha_1_min` and continue merging up to k
+        if state.n_active_clusters > self.k_clusters and self.alpha_1_min < alpha:
             self._relax_threshold(state, self.alpha_1_min, n_instances)
             self._step_merges(state, self.alpha_1_min, n_instances, min_clusters=self.k_clusters)
 
-        theta_1 = state.cols_T[state.active].T
+        theta_1 = state.cluster_vectors[state.is_active].T  # Surviving consensus cluster matrix (n x n_active)
         n_active = theta_1.shape[1]
         self.final_alpha_1_ = alpha
 
         if n_active == self.k_clusters:
-            return theta_1, np.empty((n_instances, 0))
+            return theta_1, np.empty((n_instances, 0))  # Second element is empty theta_2 (no eliminated clusters)
 
-        # Too many clusters: keep the k most certain ones
+        # Still > k clusters after reaching alpha_1_min: keep top k by cluster certainty rho_g
         certainty = self._cluster_certainty(theta_1, normalized_similarity(theta_1))
         keep = np.argsort(certainty)[-self.k_clusters:][::-1]
-        eliminated = [g for g in range(n_active) if g not in keep]
+        eliminated = [idx for idx in range(n_active) if idx not in keep]
         return theta_1[:, keep], theta_1[:, eliminated]
 
     # ------------------------------------------------------------------ Stage 3
     def stage3_hard_clustering(self, theta_1: np.ndarray, theta_2: np.ndarray) -> np.ndarray:
         """
         Certain objects (max S_x > alpha_2) go to their best cluster; each uncertain object then goes to
-        the cluster whose variance (Equation 9) changes least. theta_2 is kept for API symmetry.
+        the cluster whose variance changes least.
         """
         n_instances, k = theta_1.shape
-        s_x = normalized_similarity(theta_1)
+        s_x = normalized_similarity(theta_1)  # Normalized similarity matrix S_x
+
+        # Fallback for crisp samples whose base clusters were all eliminated in Stage 2 (all-zero row in theta_1)
+        zero_rows = np.where(np.sum(theta_1, axis=1) == 0)[0]
+        if zero_rows.size > 0 and theta_2.shape[1] > 0:
+            co_occ = theta_2[zero_rows] @ theta_2.T
+            sim_from_t2 = co_occ @ (theta_1 > 0).astype(float)
+            row_sums = np.sum(sim_from_t2, axis=1, keepdims=True)
+            s_x[zero_rows] = sim_from_t2 / np.where(row_sums == 0, 1.0, row_sums)
+
         certain = np.max(s_x, axis=1) > self.alpha_2
         self.n_uncertain_ = int(np.sum(~certain))
         self.uncertain_ratio_ = float(np.mean(~certain)) if n_instances > 0 else 0.0
@@ -351,25 +342,31 @@ class AdaptiveClusteringEnsemble:
         labels = np.full(n_instances, -1, dtype=int)
         labels[certain] = np.argmax(s_x[certain], axis=1)
 
-        rho = self._cluster_certainty(theta_1, s_x)
-        sizes = np.zeros(k, dtype=int)
-        sum_sq = np.zeros(k)
-        variance = np.zeros(k)
-        for g in range(k):
-            members = np.where(certain & (labels == g))[0]
-            sizes[g] = len(members)
-            if sizes[g] > 0:
-                sum_sq[g] = np.sum((s_x[members, g] - rho[g]) ** 2)
-                variance[g] = sum_sq[g] / sizes[g]
+        # For each cluster, compute the mean normalized similarity (rho_g) to determine the cluster's "certainty"
+        rho = self._cluster_certainty(theta_1, s_x)  # Cluster mean normalized affinity rho_g
+        cluster_counts = np.zeros(k, dtype=int)
+        sum_squared_deviations = np.zeros(k)
+        cluster_variance = np.zeros(k)
 
-        for x in np.where(~certain)[0]:
-            new_sum_sq = sum_sq + (s_x[x] - rho) ** 2
-            new_variance = new_sum_sq / (sizes + 1)
-            g = int(np.argmin(np.abs(new_variance - variance)))
-            labels[x] = g
-            sizes[g] += 1
-            sum_sq[g] = new_sum_sq[g]
-            variance[g] = new_variance[g]
+        for cluster_idx in range(k):
+            certain_members = np.where(certain & (labels == cluster_idx))[0]
+            cluster_counts[cluster_idx] = len(certain_members)
+            if cluster_counts[cluster_idx] > 0:
+                deviations = s_x[certain_members, cluster_idx] - rho[cluster_idx]
+                sum_squared_deviations[cluster_idx] = np.sum(deviations ** 2)
+                cluster_variance[cluster_idx] = sum_squared_deviations[cluster_idx] / cluster_counts[cluster_idx]
+
+        # Assign each uncertain boundary sample to the cluster whose variance changes least
+        for sample_idx in np.where(~certain)[0]:
+            candidate_sum_sq = sum_squared_deviations + (s_x[sample_idx] - rho) ** 2
+            candidate_variance = candidate_sum_sq / (cluster_counts + 1)
+            best_cluster = int(np.argmin(np.abs(candidate_variance - cluster_variance)))
+
+            labels[sample_idx] = best_cluster
+            cluster_counts[best_cluster] += 1
+            sum_squared_deviations[best_cluster] = candidate_sum_sq[best_cluster]
+            cluster_variance[best_cluster] = candidate_variance[best_cluster]
+
         return labels
 
     def fit_predict(self, X: np.ndarray) -> np.ndarray:
