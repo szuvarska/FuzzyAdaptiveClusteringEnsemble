@@ -10,7 +10,7 @@ Experiment runner (plan, sections 4-5).
 
 Stored per experiment (``results/<experiment>/``):
     config.json             parameters, package versions, git commit, timestamps
-    raw_results.csv         one row per run: ARI, NMI, runtime, status, ...
+    raw_results.csv         one row per run: ARI, NMI, wall-clock and CPU time, status, ...
     predicted_labels.csv    predicted labels of every run (space-separated) for later analysis
     summary.csv             mean / std per (setting, dataset, method)
     tables/<metric>_<setting>.csv   dataset x method "mean ± std" tables, ready for the report
@@ -43,7 +43,7 @@ SETTINGS = ("fixed", "variable")
 METHODS = ("KMeans", "FCM", "EAC", "ACE", "Fuzzy-ACE")
 
 RAW_COLUMNS = ["experiment", "setting", "dataset", "method", "run", "seed", "k_true", "n_instances",
-               "n_features", "ari", "nmi", "n_clusters_found", "runtime_s", "status", "error",
+               "n_features", "ari", "nmi", "n_clusters_found", "runtime_s", "cpu_time_s", "status", "error",
                "final_alpha_1", "timestamp"]
 KEY_COLUMNS = ["setting", "dataset", "method", "run"]
 
@@ -60,10 +60,23 @@ class ExperimentConfig:
     m_partitions: int = 10
     sampling_ratio: float = 0.7
     alpha_1: float = 0.8
+    alpha_1_min: float = 0.6                     # floor alpha_1 may be relaxed to in Stage 2
     alpha_2: float = 0.7
     delta_alpha: float = 0.1
+    alpha_1_strategy: str = "step"               # "step" (original +delta_alpha) or "bisection"
+    score_mode: str = "raw"                      # Stage 2 merge score: "raw" correlation or "lcb" confidence bound
+    lcb_z: float = 1.96                          # z of the lower confidence bound (score_mode="lcb")
+    pair_beta_support: float = 0.0               # pair-specific alpha_1 weights (0 = one global alpha_1)
+    pair_beta_size: float = 0.0
+    pair_beta_k: float = 0.0
+    pair_beta_m: float = 0.0
+    alpha_2_strategy: str = "fixed"              # "fixed" (max S_x > alpha_2) or "margin_quantile"
+    certain_fraction: float = 0.65               # share of samples certain under "margin_quantile"
     fcm_m_fuzz: float = 2.0                      # single FCM baseline
     fuzzy_ace_m_range: tuple = (1.5, 2.5)        # m drawn per base partition in Fuzzy-ACE
+    fuzzy_correlation: str = "pearson"           # Fuzzy-ACE Stage 2 similarity: "pearson" or "set" (old)
+    fuzzy_m_strategy: str = "range"              # Fuzzy-ACE fuzzifier: "range", "sj" (Schwaemmle-Jensen) or "target"
+    fuzzy_target_crispness: float = 0.5          # normalised crispness aimed at with fuzzy_m_strategy="target"
     kmeans_n_init: int = 1                       # single K-Means run
     eac_linkage: str = "average"
     max_instances: Optional[int] = 5000          # larger datasets (Birch) use a stratified subsample
@@ -87,11 +100,18 @@ def build_method(method: str, k: int, setting: str, seed: int, cfg: ExperimentCo
                             sampling_ratio=cfg.sampling_ratio, linkage_method=cfg.eac_linkage,
                             random_state=seed)
     if method in ("ACE", "Fuzzy-ACE"):
-        member = KMeansMember() if method == "ACE" else FCMMember(m_fuzz_range=tuple(cfg.fuzzy_ace_m_range))
+        member = KMeansMember() if method == "ACE" else FCMMember(m_fuzz_range=tuple(cfg.fuzzy_ace_m_range),
+                                                                         correlation=cfg.fuzzy_correlation,
+                                                                         m_strategy=cfg.fuzzy_m_strategy,
+                                                                         target_crispness=cfg.fuzzy_target_crispness)
         return AdaptiveClusteringEnsemble(
             base_member=member, m_partitions=cfg.m_partitions, k_clusters=k, variable_k=variable_k,
-            sampling_ratio=cfg.sampling_ratio, alpha_1=cfg.alpha_1, alpha_2=cfg.alpha_2,
-            delta_alpha=cfg.delta_alpha, random_state=seed)
+            sampling_ratio=cfg.sampling_ratio, alpha_1=cfg.alpha_1, alpha_1_min=cfg.alpha_1_min, alpha_2=cfg.alpha_2,
+            delta_alpha=cfg.delta_alpha, alpha_1_strategy=cfg.alpha_1_strategy,
+            score_mode=cfg.score_mode, lcb_z=cfg.lcb_z,
+            pair_beta_support=cfg.pair_beta_support, pair_beta_size=cfg.pair_beta_size,
+            pair_beta_k=cfg.pair_beta_k, pair_beta_m=cfg.pair_beta_m,
+            alpha_2_strategy=cfg.alpha_2_strategy, certain_fraction=cfg.certain_fraction, random_state=seed)
     raise ValueError(f"Unknown method '{method}'. Available: {METHODS}")
 
 
@@ -131,11 +151,26 @@ def write_config(out_dir: str, cfg_dict: dict, extra: Optional[dict] = None) -> 
 
 
 class CsvAppender:
-    """Appends rows to a CSV file, writing the header when the file is new."""
+    """
+    Appends rows to a CSV file, writing the header when the file is new. If an existing file lacks some of the
+    columns (e.g. results stored before cpu_time_s existed), it is rewritten once with those columns added (empty),
+    so appended rows stay aligned with the header.
+    """
 
     def __init__(self, path: str, columns: List[str]):
-        self.path, self.columns = path, columns
+        self.path, self.columns = path, list(columns)
         self._new = not os.path.exists(path) or os.path.getsize(path) == 0
+        if not self._new:
+            with open(path, "r", newline="", encoding="utf-8") as fh:
+                existing = next(csv.reader(fh), [])
+            missing = [c for c in self.columns if c not in existing]
+            extra = [c for c in existing if c not in self.columns]
+            if missing:
+                old = pd.read_csv(path, dtype=str, keep_default_na=False)
+                for c in missing:
+                    old[c] = ""
+                old[self.columns + extra].to_csv(path, index=False)
+            self.columns = self.columns + extra
 
     def append(self, row: dict) -> None:
         with open(self.path, "a", newline="", encoding="utf-8") as fh:
@@ -206,6 +241,7 @@ def run_single(cfg: ExperimentConfig, setting: str, dataset: str, method: str, r
            "status": "ok", "error": "", "final_alpha_1": np.nan}
     labels = None
     start = time.perf_counter()
+    cpu_start = time.process_time()  # CPU time of this process, all its threads (BLAS / OpenMP) included
     try:
         model = build_method(method, ds.k, setting, seed, cfg)
         labels = np.asarray(model.fit_predict(X))
@@ -216,6 +252,7 @@ def run_single(cfg: ExperimentConfig, setting: str, dataset: str, method: str, r
         row.update(status="failed", error=f"{type(exc).__name__}: {exc}")
         traceback.print_exc()
     row["runtime_s"] = time.perf_counter() - start
+    row["cpu_time_s"] = time.process_time() - cpu_start
     row["timestamp"] = datetime.now().isoformat(timespec="seconds")
     return row, labels
 
@@ -251,7 +288,7 @@ def run_experiment(cfg: ExperimentConfig, resume: bool = True, verbose: bool = T
         if verbose:
             print(f"  [{i}/{len(tasks)}] {row['setting']:8s} {row['dataset']:18s} {row['method']:9s} "
                   f"run {row['run']}: ARI={row['ari']:.4f} NMI={row['nmi']:.4f} "
-                  f"({row['runtime_s']:.1f}s) {row['status']}")
+                  f"({row['runtime_s']:.1f}s, CPU {row['cpu_time_s']:.1f}s) {row['status']}")
 
     raw = load_raw_results(out_dir)
     summarize(raw, out_dir)
@@ -265,11 +302,14 @@ def load_raw_results(out_dir: str) -> pd.DataFrame:
 
 
 def summarize(raw: pd.DataFrame, out_dir: str) -> pd.DataFrame:
-    ok = raw[raw["status"] == "ok"]
+    ok = raw[raw["status"] == "ok"].copy()
+    if "cpu_time_s" not in ok.columns:  # results stored before CPU time was recorded
+        ok["cpu_time_s"] = np.nan
     summary = (ok.groupby(["setting", "dataset", "method"])
                  .agg(ari_mean=("ari", "mean"), ari_std=("ari", "std"),
                       nmi_mean=("nmi", "mean"), nmi_std=("nmi", "std"),
-                      runtime_mean_s=("runtime_s", "mean"), n_runs_ok=("run", "count"))
+                      runtime_mean_s=("runtime_s", "mean"), cpu_time_mean_s=("cpu_time_s", "mean"),
+                      n_runs_ok=("run", "count"))
                  .reset_index())
     failed = raw[raw["status"] != "ok"].groupby(["setting", "dataset", "method"]).size()
     summary["n_runs_failed"] = [int(failed.get((r.setting, r.dataset, r.method), 0))

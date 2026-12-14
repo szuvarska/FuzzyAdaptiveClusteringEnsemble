@@ -1,0 +1,150 @@
+{
+  "config": {
+    "name": "benchmark_v2",
+    "datasets": [
+      "iris",
+      "wine",
+      "new_thyroid",
+      "glass",
+      "breast_cancer",
+      "soybean_small",
+      "ionosphere",
+      "ecoli",
+      "yeast",
+      "vehicle",
+      "image_segmentation",
+      "dermatology",
+      "birch1",
+      "birch2",
+      "birch3",
+      "unbalance",
+      "dim032",
+      "dim064"
+    ],
+    "settings": [
+      "fixed",
+      "variable"
+    ],
+    "n_runs": 10,
+    "base_seed": 0,
+    "m_partitions": 10,
+    "sampling_ratio": 0.7,
+    "alpha_1": 0.8,
+    "alpha_1_min": 0.6,
+    "alpha_2": 0.7,
+    "delta_alpha": 0.1,
+    "max_instances": 5000,
+    "subsample_seed": 0,
+    "data_dir": "C:\\Users\\lukas\\PycharmProjects\\FuzzyAdaptiveClusteringEnsemble\\data\\raw",
+    "n_jobs": -1,
+    "factors": {
+      "corr": {
+        "set": {
+          "member": {
+            "correlation": "set"
+          }
+        },
+        "pearson": {
+          "member": {
+            "correlation": "pearson"
+          }
+        }
+      },
+      "m": {
+        "range_1.5_2.5": {
+          "member": {
+            "m_fuzz_range": [
+              1.5,
+              2.5
+            ]
+          }
+        },
+        "range_1.05_1.5": {
+          "member": {
+            "m_fuzz_range": [
+              1.05,
+              1.5
+            ]
+          }
+        },
+        "sj": {
+          "member": {
+            "m_strategy": "sj"
+          }
+        },
+        "target_0.7": {
+          "member": {
+            "m_strategy": "target",
+            "target_crispness": 0.7
+          }
+        }
+      },
+      "score": {
+        "raw": {},
+        "lcb": {
+          "ensemble": {
+            "score_mode": "lcb",
+            "lcb_z": 1.96
+          }
+        }
+      },
+      "pair": {
+        "none": {},
+        "support_0.3": {
+          "ensemble": {
+            "pair_beta_support": 0.3
+          }
+        }
+      },
+      "alpha2": {
+        "fixed_0.7": {
+          "stage3": {
+            "alpha_2_strategy": "fixed"
+          }
+        },
+        "margin_0.8": {
+          "stage3": {
+            "alpha_2_strategy": "margin_quantile",
+            "certain_fraction": 0.8
+          }
+        }
+      }
+    },
+    "factor_stage": {
+      "corr": 2,
+      "m": 1,
+      "score": 2,
+      "pair": 2,
+      "alpha2": 3
+    },
+    "original": {
+      "corr": "set",
+      "m": "range_1.5_2.5",
+      "score": "raw",
+      "pair": "none",
+      "alpha2": "fixed_0.7"
+    }
+  },
+  "versions": {
+    "python": "3.12.7",
+    "numpy": "1.26.4",
+    "pandas": "2.3.3",
+    "scikit-learn": "1.5.1",
+    "scipy": "1.13.1",
+    "scikit-fuzzy": "0.5.0"
+  },
+  "sessions": [
+    {
+      "started": "2026-12-13T16:45:47",
+      "git_commit": "35b3bf830905a9c3cfe362d725c8d4bf5e4cb685",
+      "platform": "Windows-11-10.0.26300-SP0"
+    },
+    {
+      "started": "2026-12-14T10:25:00",
+      "git_commit": "35b3bf830905a9c3cfe362d725c8d4bf5e4cb685",
+      "platform": "Windows-11-10.0.26300-SP0"
+    }
+  ],
+  "n_configs": 64,
+  "original_config": "corr=set|m=range_1.5_2.5|score=raw|pair=none|alpha2=fixed_0.7"
+}

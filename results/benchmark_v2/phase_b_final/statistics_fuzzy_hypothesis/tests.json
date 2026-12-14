@@ -1,0 +1,192 @@
+[
+  {
+    "metric": "ari",
+    "setting": "fixed",
+    "alpha": 0.1,
+    "n_datasets": 5,
+    "n_methods": 7,
+    "datasets_used": [
+      "dermatology",
+      "ecoli",
+      "image_segmentation",
+      "vehicle",
+      "yeast"
+    ],
+    "average_ranks": {
+      "EAC": 1.6,
+      "ACE": 2.6,
+      "KMeans": 3.6,
+      "Fuzzy-ACE (best)": 4.0,
+      "FCM": 4.6,
+      "FCM (tuned m)": 5.8,
+      "Fuzzy-ACE": 5.8
+    },
+    "friedman": {
+      "chi2": 15.77142857142857,
+      "p_value": 0.015034826477038573
+    },
+    "iman_davenport": {
+      "F": 4.433734939759035,
+      "df1": 6,
+      "df2": 24,
+      "p_value": 0.0037399435204042374,
+      "reject_h0": true
+    },
+    "nemenyi": {
+      "critical_difference": 3.6793384550305595,
+      "significant_pairs": [
+        {
+          "better": "EAC",
+          "worse": "FCM (tuned m)",
+          "rank_diff": 4.2
+        },
+        {
+          "better": "EAC",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 4.2
+        }
+      ]
+    }
+  },
+  {
+    "metric": "nmi",
+    "setting": "fixed",
+    "alpha": 0.1,
+    "n_datasets": 5,
+    "n_methods": 7,
+    "datasets_used": [
+      "dermatology",
+      "ecoli",
+      "image_segmentation",
+      "vehicle",
+      "yeast"
+    ],
+    "average_ranks": {
+      "EAC": 1.4,
+      "ACE": 2.0,
+      "KMeans": 3.2,
+      "Fuzzy-ACE (best)": 4.2,
+      "Fuzzy-ACE": 5.2,
+      "FCM (tuned m)": 5.4,
+      "FCM": 6.6
+    },
+    "friedman": {
+      "chi2": 23.142857142857167,
+      "p_value": 0.0007500168565731706
+    },
+    "iman_davenport": {
+      "F": 13.500000000000062,
+      "df1": 6,
+      "df2": 24,
+      "p_value": 1.1525389796015243e-06,
+      "reject_h0": true
+    },
+    "nemenyi": {
+      "critical_difference": 3.6793384550305595,
+      "significant_pairs": [
+        {
+          "better": "ACE",
+          "worse": "FCM",
+          "rank_diff": 4.6
+        },
+        {
+          "better": "EAC",
+          "worse": "FCM",
+          "rank_diff": 5.2
+        },
+        {
+          "better": "EAC",
+          "worse": "FCM (tuned m)",
+          "rank_diff": 4.0
+        },
+        {
+          "better": "EAC",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 3.8
+        }
+      ]
+    }
+  },
+  {
+    "metric": "ari",
+    "setting": "variable",
+    "alpha": 0.1,
+    "n_datasets": 5,
+    "n_methods": 7,
+    "datasets_used": [
+      "dermatology",
+      "ecoli",
+      "image_segmentation",
+      "vehicle",
+      "yeast"
+    ],
+    "average_ranks": {
+      "EAC": 2.2,
+      "ACE": 2.8,
+      "Fuzzy-ACE (best)": 3.4,
+      "KMeans": 3.4,
+      "FCM": 5.0,
+      "FCM (tuned m)": 5.4,
+      "Fuzzy-ACE": 5.8
+    },
+    "friedman": {
+      "chi2": 12.428571428571438,
+      "p_value": 0.05306302228680128
+    },
+    "iman_davenport": {
+      "F": 2.8292682926829302,
+      "df1": 6,
+      "df2": 24,
+      "p_value": 0.03155787009606274,
+      "reject_h0": true
+    },
+    "nemenyi": {
+      "critical_difference": 3.6793384550305595,
+      "significant_pairs": []
+    }
+  },
+  {
+    "metric": "nmi",
+    "setting": "variable",
+    "alpha": 0.1,
+    "n_datasets": 5,
+    "n_methods": 7,
+    "datasets_used": [
+      "dermatology",
+      "ecoli",
+      "image_segmentation",
+      "vehicle",
+      "yeast"
+    ],
+    "average_ranks": {
+      "EAC": 1.8,
+      "ACE": 3.0,
+      "KMeans": 3.0,
+      "Fuzzy-ACE (best)": 3.8,
+      "Fuzzy-ACE": 4.8,
+      "FCM (tuned m)": 5.2,
+      "FCM": 6.4
+    },
+    "friedman": {
+      "chi2": 15.77142857142857,
+      "p_value": 0.015034826477038573
+    },
+    "iman_davenport": {
+      "F": 4.433734939759035,
+      "df1": 6,
+      "df2": 24,
+      "p_value": 0.0037399435204042374,
+      "reject_h0": true
+    },
+    "nemenyi": {
+      "critical_difference": 3.6793384550305595,
+      "significant_pairs": [
+        {
+          "better": "EAC",
+          "worse": "FCM",
+          "rank_diff": 4.6
+        }
+      ]
+    }
+  }
+]

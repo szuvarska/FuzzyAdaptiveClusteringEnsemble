@@ -1,0 +1,31 @@
+{
+  "config": "corr=set|m=range_1.05_1.5|score=raw|pair=support_0.3|alpha2=fixed_0.7",
+  "levels": {
+    "corr": "set",
+    "m": "range_1.05_1.5",
+    "score": "raw",
+    "pair": "support_0.3",
+    "alpha2": "fixed_0.7"
+  },
+  "fcm_member_kwargs": {
+    "correlation": "set",
+    "m_fuzz_range": [
+      1.05,
+      1.5
+    ]
+  },
+  "ensemble_kwargs": {
+    "pair_beta_support": 0.3,
+    "alpha_2_strategy": "fixed"
+  },
+  "selection_metric": "ari",
+  "ranking": {
+    "position": 1,
+    "avg_rank": 18.09722222222222,
+    "avg_rank_ari": 18.09722222222222,
+    "avg_rank_nmi": 18.09722222222222,
+    "ari_mean": 0.6043134173556106,
+    "nmi_mean": 0.673515147348557
+  },
+  "lodo_mean_gain_vs_original": 0.23232382231931709
+}

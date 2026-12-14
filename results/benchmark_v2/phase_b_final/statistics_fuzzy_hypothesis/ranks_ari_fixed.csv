@@ -1,0 +1,7 @@
+dataset,ACE,EAC,FCM,FCM (tuned m),Fuzzy-ACE,Fuzzy-ACE (best),KMeans
+dermatology,3.0,1.0,6.0,4.0,7.0,2.0,5.0
+ecoli,3.0,1.0,7.0,6.0,5.0,4.0,2.0
+image_segmentation,4.0,3.0,1.0,7.0,6.0,5.0,2.0
+vehicle,2.0,1.0,3.0,7.0,4.0,5.0,6.0
+yeast,1.0,2.0,6.0,5.0,7.0,4.0,3.0
+Average rank,2.6,1.6,4.6,5.8,5.8,4.0,3.6

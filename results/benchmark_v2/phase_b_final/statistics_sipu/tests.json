@@ -1,0 +1,242 @@
+[
+  {
+    "metric": "ari",
+    "setting": "fixed",
+    "alpha": 0.1,
+    "n_datasets": 6,
+    "n_methods": 7,
+    "datasets_used": [
+      "birch1",
+      "birch2",
+      "birch3",
+      "dim032",
+      "dim064",
+      "unbalance"
+    ],
+    "average_ranks": {
+      "EAC": 1.75,
+      "KMeans": 2.4167,
+      "FCM (tuned m)": 3.5,
+      "ACE": 3.75,
+      "Fuzzy-ACE (best)": 4.25,
+      "FCM": 5.5,
+      "Fuzzy-ACE": 6.8333
+    },
+    "friedman": {
+      "chi2": 23.428571428571438,
+      "p_value": 0.0006649402166181186
+    },
+    "iman_davenport": {
+      "F": 9.318181818181829,
+      "df1": 6,
+      "df2": 30,
+      "p_value": 8.624074238497645e-06,
+      "reject_h0": true
+    },
+    "nemenyi": {
+      "critical_difference": 3.3587611141940745,
+      "significant_pairs": [
+        {
+          "better": "EAC",
+          "worse": "FCM",
+          "rank_diff": 3.75
+        },
+        {
+          "better": "EAC",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 5.0833
+        },
+        {
+          "better": "KMeans",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 4.4167
+        }
+      ]
+    }
+  },
+  {
+    "metric": "nmi",
+    "setting": "fixed",
+    "alpha": 0.1,
+    "n_datasets": 6,
+    "n_methods": 7,
+    "datasets_used": [
+      "birch1",
+      "birch2",
+      "birch3",
+      "dim032",
+      "dim064",
+      "unbalance"
+    ],
+    "average_ranks": {
+      "EAC": 1.9167,
+      "KMeans": 2.0833,
+      "FCM (tuned m)": 3.5,
+      "ACE": 3.9167,
+      "Fuzzy-ACE (best)": 4.25,
+      "FCM": 5.5,
+      "Fuzzy-ACE": 6.8333
+    },
+    "friedman": {
+      "chi2": 23.928571428571434,
+      "p_value": 0.0005382948655204729
+    },
+    "iman_davenport": {
+      "F": 9.911242603550303,
+      "df1": 6,
+      "df2": 30,
+      "p_value": 4.874515376986786e-06,
+      "reject_h0": true
+    },
+    "nemenyi": {
+      "critical_difference": 3.3587611141940745,
+      "significant_pairs": [
+        {
+          "better": "EAC",
+          "worse": "FCM",
+          "rank_diff": 3.5833
+        },
+        {
+          "better": "EAC",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 4.9167
+        },
+        {
+          "better": "KMeans",
+          "worse": "FCM",
+          "rank_diff": 3.4167
+        },
+        {
+          "better": "KMeans",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 4.75
+        }
+      ]
+    }
+  },
+  {
+    "metric": "ari",
+    "setting": "variable",
+    "alpha": 0.1,
+    "n_datasets": 6,
+    "n_methods": 7,
+    "datasets_used": [
+      "birch1",
+      "birch2",
+      "birch3",
+      "dim032",
+      "dim064",
+      "unbalance"
+    ],
+    "average_ranks": {
+      "EAC": 1.5833,
+      "KMeans": 2.5833,
+      "ACE": 3.25,
+      "FCM (tuned m)": 3.75,
+      "Fuzzy-ACE (best)": 4.5,
+      "FCM": 6.0,
+      "Fuzzy-ACE": 6.3333
+    },
+    "friedman": {
+      "chi2": 23.357142857142847,
+      "p_value": 0.0006852750050121929
+    },
+    "iman_davenport": {
+      "F": 9.237288135593209,
+      "df1": 6,
+      "df2": 30,
+      "p_value": 9.337334639083283e-06,
+      "reject_h0": true
+    },
+    "nemenyi": {
+      "critical_difference": 3.3587611141940745,
+      "significant_pairs": [
+        {
+          "better": "EAC",
+          "worse": "FCM",
+          "rank_diff": 4.4167
+        },
+        {
+          "better": "EAC",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 4.75
+        },
+        {
+          "better": "KMeans",
+          "worse": "FCM",
+          "rank_diff": 3.4167
+        },
+        {
+          "better": "KMeans",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 3.75
+        }
+      ]
+    }
+  },
+  {
+    "metric": "nmi",
+    "setting": "variable",
+    "alpha": 0.1,
+    "n_datasets": 6,
+    "n_methods": 7,
+    "datasets_used": [
+      "birch1",
+      "birch2",
+      "birch3",
+      "dim032",
+      "dim064",
+      "unbalance"
+    ],
+    "average_ranks": {
+      "EAC": 1.9167,
+      "KMeans": 2.0833,
+      "FCM (tuned m)": 3.25,
+      "ACE": 4.0833,
+      "Fuzzy-ACE (best)": 4.3333,
+      "FCM": 5.6667,
+      "Fuzzy-ACE": 6.6667
+    },
+    "friedman": {
+      "chi2": 23.89285714285712,
+      "p_value": 0.0005464939501678804
+    },
+    "iman_davenport": {
+      "F": 9.867256637168115,
+      "df1": 6,
+      "df2": 30,
+      "p_value": 5.081600098392379e-06,
+      "reject_h0": true
+    },
+    "nemenyi": {
+      "critical_difference": 3.3587611141940745,
+      "significant_pairs": [
+        {
+          "better": "EAC",
+          "worse": "FCM",
+          "rank_diff": 3.75
+        },
+        {
+          "better": "EAC",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 4.75
+        },
+        {
+          "better": "KMeans",
+          "worse": "FCM",
+          "rank_diff": 3.5833
+        },
+        {
+          "better": "FCM (tuned m)",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 3.4167
+        },
+        {
+          "better": "KMeans",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 4.5833
+        }
+      ]
+    }
+  }
+]

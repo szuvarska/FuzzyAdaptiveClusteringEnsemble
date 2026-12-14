@@ -1,0 +1,305 @@
+[
+  {
+    "metric": "ari",
+    "setting": "fixed",
+    "alpha": 0.1,
+    "n_datasets": 18,
+    "n_methods": 7,
+    "datasets_used": [
+      "birch1",
+      "birch2",
+      "birch3",
+      "breast_cancer",
+      "dermatology",
+      "dim032",
+      "dim064",
+      "ecoli",
+      "glass",
+      "image_segmentation",
+      "ionosphere",
+      "iris",
+      "new_thyroid",
+      "soybean_small",
+      "unbalance",
+      "vehicle",
+      "wine",
+      "yeast"
+    ],
+    "average_ranks": {
+      "EAC": 2.3056,
+      "KMeans": 3.3056,
+      "ACE": 3.8611,
+      "Fuzzy-ACE (best)": 4.0278,
+      "FCM (tuned m)": 4.1944,
+      "FCM": 4.5278,
+      "Fuzzy-ACE": 5.7778
+    },
+    "friedman": {
+      "chi2": 26.422619047619083,
+      "p_value": 0.0001856882634394018
+    },
+    "iman_davenport": {
+      "F": 5.506238599051451,
+      "df1": 6,
+      "df2": 102,
+      "p_value": 5.6651087655145936e-05,
+      "reject_h0": true
+    },
+    "nemenyi": {
+      "critical_difference": 1.9391816334235965,
+      "significant_pairs": [
+        {
+          "better": "EAC",
+          "worse": "FCM",
+          "rank_diff": 2.2222
+        },
+        {
+          "better": "EAC",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 3.4722
+        },
+        {
+          "better": "KMeans",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 2.4722
+        }
+      ]
+    }
+  },
+  {
+    "metric": "nmi",
+    "setting": "fixed",
+    "alpha": 0.1,
+    "n_datasets": 18,
+    "n_methods": 7,
+    "datasets_used": [
+      "birch1",
+      "birch2",
+      "birch3",
+      "breast_cancer",
+      "dermatology",
+      "dim032",
+      "dim064",
+      "ecoli",
+      "glass",
+      "image_segmentation",
+      "ionosphere",
+      "iris",
+      "new_thyroid",
+      "soybean_small",
+      "unbalance",
+      "vehicle",
+      "wine",
+      "yeast"
+    ],
+    "average_ranks": {
+      "EAC": 2.3056,
+      "KMeans": 2.9722,
+      "ACE": 3.8056,
+      "FCM (tuned m)": 4.1389,
+      "Fuzzy-ACE (best)": 4.25,
+      "FCM": 5.0278,
+      "Fuzzy-ACE": 5.5
+    },
+    "friedman": {
+      "chi2": 28.363095238095227,
+      "p_value": 8.026282735564223e-05
+    },
+    "iman_davenport": {
+      "F": 6.054637865311306,
+      "df1": 6,
+      "df2": 102,
+      "p_value": 1.8919222334096944e-05,
+      "reject_h0": true
+    },
+    "nemenyi": {
+      "critical_difference": 1.9391816334235965,
+      "significant_pairs": [
+        {
+          "better": "EAC",
+          "worse": "FCM",
+          "rank_diff": 2.7222
+        },
+        {
+          "better": "EAC",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 3.1944
+        },
+        {
+          "better": "EAC",
+          "worse": "Fuzzy-ACE (best)",
+          "rank_diff": 1.9444
+        },
+        {
+          "better": "KMeans",
+          "worse": "FCM",
+          "rank_diff": 2.0556
+        },
+        {
+          "better": "KMeans",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 2.5278
+        }
+      ]
+    }
+  },
+  {
+    "metric": "ari",
+    "setting": "variable",
+    "alpha": 0.1,
+    "n_datasets": 18,
+    "n_methods": 7,
+    "datasets_used": [
+      "birch1",
+      "birch2",
+      "birch3",
+      "breast_cancer",
+      "dermatology",
+      "dim032",
+      "dim064",
+      "ecoli",
+      "glass",
+      "image_segmentation",
+      "ionosphere",
+      "iris",
+      "new_thyroid",
+      "soybean_small",
+      "unbalance",
+      "vehicle",
+      "wine",
+      "yeast"
+    ],
+    "average_ranks": {
+      "EAC": 2.25,
+      "KMeans": 3.1389,
+      "ACE": 3.3056,
+      "FCM (tuned m)": 4.0,
+      "Fuzzy-ACE (best)": 4.4444,
+      "FCM": 4.5278,
+      "Fuzzy-ACE": 6.3333
+    },
+    "friedman": {
+      "chi2": 39.3690476190476,
+      "p_value": 6.058915121656509e-07
+    },
+    "iman_davenport": {
+      "F": 9.7517779705117,
+      "df1": 6,
+      "df2": 102,
+      "p_value": 1.7770608445411718e-08,
+      "reject_h0": true
+    },
+    "nemenyi": {
+      "critical_difference": 1.9391816334235965,
+      "significant_pairs": [
+        {
+          "better": "ACE",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 3.0278
+        },
+        {
+          "better": "EAC",
+          "worse": "FCM",
+          "rank_diff": 2.2778
+        },
+        {
+          "better": "EAC",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 4.0833
+        },
+        {
+          "better": "EAC",
+          "worse": "Fuzzy-ACE (best)",
+          "rank_diff": 2.1944
+        },
+        {
+          "better": "FCM (tuned m)",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 2.3333
+        },
+        {
+          "better": "KMeans",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 3.1944
+        }
+      ]
+    }
+  },
+  {
+    "metric": "nmi",
+    "setting": "variable",
+    "alpha": 0.1,
+    "n_datasets": 18,
+    "n_methods": 7,
+    "datasets_used": [
+      "birch1",
+      "birch2",
+      "birch3",
+      "breast_cancer",
+      "dermatology",
+      "dim032",
+      "dim064",
+      "ecoli",
+      "glass",
+      "image_segmentation",
+      "ionosphere",
+      "iris",
+      "new_thyroid",
+      "soybean_small",
+      "unbalance",
+      "vehicle",
+      "wine",
+      "yeast"
+    ],
+    "average_ranks": {
+      "EAC": 2.3611,
+      "KMeans": 3.0278,
+      "ACE": 3.6389,
+      "FCM (tuned m)": 3.9444,
+      "Fuzzy-ACE (best)": 4.3889,
+      "FCM": 4.9167,
+      "Fuzzy-ACE": 5.7222
+    },
+    "friedman": {
+      "chi2": 29.78571428571431,
+      "p_value": 4.317221245180526e-05
+    },
+    "iman_davenport": {
+      "F": 6.4739726027397335,
+      "df1": 6,
+      "df2": 102,
+      "p_value": 8.263263527351722e-06,
+      "reject_h0": true
+    },
+    "nemenyi": {
+      "critical_difference": 1.9391816334235965,
+      "significant_pairs": [
+        {
+          "better": "ACE",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 2.0833
+        },
+        {
+          "better": "EAC",
+          "worse": "FCM",
+          "rank_diff": 2.5556
+        },
+        {
+          "better": "EAC",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 3.3611
+        },
+        {
+          "better": "EAC",
+          "worse": "Fuzzy-ACE (best)",
+          "rank_diff": 2.0278
+        },
+        {
+          "better": "KMeans",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 2.6944
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,174 @@
+[
+  {
+    "metric": "ari",
+    "setting": "fixed",
+    "alpha": 0.1,
+    "n_datasets": 7,
+    "n_methods": 7,
+    "datasets_used": [
+      "breast_cancer",
+      "glass",
+      "ionosphere",
+      "iris",
+      "new_thyroid",
+      "soybean_small",
+      "wine"
+    ],
+    "average_ranks": {
+      "EAC": 3.2857,
+      "FCM": 3.6429,
+      "FCM (tuned m)": 3.6429,
+      "Fuzzy-ACE (best)": 3.8571,
+      "KMeans": 3.8571,
+      "ACE": 4.8571,
+      "Fuzzy-ACE": 4.8571
+    },
+    "friedman": {
+      "chi2": 3.413265306122419,
+      "p_value": 0.7554713185542868
+    },
+    "iman_davenport": {
+      "F": 0.5307417691392254,
+      "df1": 6,
+      "df2": 36,
+      "p_value": 0.7811923707391575,
+      "reject_h0": false
+    },
+    "nemenyi": null
+  },
+  {
+    "metric": "nmi",
+    "setting": "fixed",
+    "alpha": 0.1,
+    "n_datasets": 7,
+    "n_methods": 7,
+    "datasets_used": [
+      "breast_cancer",
+      "glass",
+      "ionosphere",
+      "iris",
+      "new_thyroid",
+      "soybean_small",
+      "wine"
+    ],
+    "average_ranks": {
+      "EAC": 3.2857,
+      "FCM": 3.5,
+      "KMeans": 3.5714,
+      "FCM (tuned m)": 3.7857,
+      "Fuzzy-ACE (best)": 4.2857,
+      "Fuzzy-ACE": 4.5714,
+      "ACE": 5.0
+    },
+    "friedman": {
+      "chi2": 3.5969387755101963,
+      "p_value": 0.7310309247632132
+    },
+    "iman_davenport": {
+      "F": 0.5619768832204052,
+      "df1": 6,
+      "df2": 36,
+      "p_value": 0.7575197811277938,
+      "reject_h0": false
+    },
+    "nemenyi": null
+  },
+  {
+    "metric": "ari",
+    "setting": "variable",
+    "alpha": 0.1,
+    "n_datasets": 7,
+    "n_methods": 7,
+    "datasets_used": [
+      "breast_cancer",
+      "glass",
+      "ionosphere",
+      "iris",
+      "new_thyroid",
+      "soybean_small",
+      "wine"
+    ],
+    "average_ranks": {
+      "EAC": 2.8571,
+      "FCM": 2.9286,
+      "FCM (tuned m)": 3.2143,
+      "KMeans": 3.4286,
+      "ACE": 3.7143,
+      "Fuzzy-ACE (best)": 5.1429,
+      "Fuzzy-ACE": 6.7143
+    },
+    "friedman": {
+      "chi2": 18.229591836734727,
+      "p_value": 0.005683331605629188
+    },
+    "iman_davenport": {
+      "F": 4.601416613007098,
+      "df1": 6,
+      "df2": 36,
+      "p_value": 0.0014562769842652887,
+      "reject_h0": true
+    },
+    "nemenyi": {
+      "critical_difference": 3.109608549855324,
+      "significant_pairs": [
+        {
+          "better": "EAC",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 3.8571
+        },
+        {
+          "better": "FCM",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 3.7857
+        },
+        {
+          "better": "FCM (tuned m)",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 3.5
+        },
+        {
+          "better": "KMeans",
+          "worse": "Fuzzy-ACE",
+          "rank_diff": 3.2857
+        }
+      ]
+    }
+  },
+  {
+    "metric": "nmi",
+    "setting": "variable",
+    "alpha": 0.1,
+    "n_datasets": 7,
+    "n_methods": 7,
+    "datasets_used": [
+      "breast_cancer",
+      "glass",
+      "ionosphere",
+      "iris",
+      "new_thyroid",
+      "soybean_small",
+      "wine"
+    ],
+    "average_ranks": {
+      "EAC": 3.1429,
+      "FCM": 3.2143,
+      "FCM (tuned m)": 3.6429,
+      "ACE": 3.7143,
+      "KMeans": 3.8571,
+      "Fuzzy-ACE (best)": 4.8571,
+      "Fuzzy-ACE": 5.5714
+    },
+    "friedman": {
+      "chi2": 7.178571428571395,
+      "p_value": 0.3046484100586996
+    },
+    "iman_davenport": {
+      "F": 1.23692307692307,
+      "df1": 6,
+      "df2": 36,
+      "p_value": 0.3107798372573037,
+      "reject_h0": false
+    },
+    "nemenyi": null
+  }
+]

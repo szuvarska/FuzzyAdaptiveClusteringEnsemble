@@ -46,7 +46,20 @@ class BaselineMetrics(BaseMetrics):
 
 
 class FuzzyMetrics(BaseMetrics):
-    """Fuzzy clusters: memberships capped at 1 (so merged sizes never exceed n), cosine overlap."""
+    """
+    Fuzzy clusters: size = sum of memberships capped at 1.
+
+    ``correlation="pearson"`` (default): the similarity of two clusters is the Pearson correlation of their
+    membership vectors. On 0/1 vectors this equals the crisp set correlation (phi coefficient), so it is
+    the natural fuzzy generalisation. Pearson is scale-invariant, so merged clusters (sums of memberships,
+    values > 1) are compared without clipping.
+    ``correlation="set"``: the previous formula, set correlation with clipped memberships and cosine overlap.
+    """
+
+    def __init__(self, correlation: str = "pearson"):
+        if correlation not in ("pearson", "set"):
+            raise ValueError(f"correlation must be 'pearson' or 'set', got '{correlation}'")
+        self.correlation = correlation
 
     def cardinality(self, a):
         return float(np.sum(np.clip(a, 0.0, 1.0)))
@@ -54,3 +67,22 @@ class FuzzyMetrics(BaseMetrics):
     def overlap_matrix(self, A, B, size_a, size_b):
         A, B = np.clip(A, 0.0, 1.0), np.clip(B, 0.0, 1.0)
         return (A.T @ B) / np.outer(np.linalg.norm(A, axis=0), np.linalg.norm(B, axis=0))
+
+    def set_correlation_matrix(self, A, B, n, size_a=None, size_b=None):
+        if self.correlation == "set":
+            return super().set_correlation_matrix(A, B, n, size_a, size_b)
+        return pearson_correlation_matrix(A, B)
+
+
+def pearson_correlation_matrix(A: np.ndarray, B: np.ndarray) -> np.ndarray:
+    """Pearson correlation between every column of A and every column of B; 0 where a column is constant."""
+    A = np.asarray(A, dtype=float)
+    B = np.asarray(B, dtype=float)
+    A_c = A - A.mean(axis=0)
+    B_c = B - B.mean(axis=0)
+    norm_a = np.linalg.norm(A_c, axis=0)
+    norm_b = np.linalg.norm(B_c, axis=0)
+    denominator = np.outer(norm_a, norm_b)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        scores = (A_c.T @ B_c) / denominator
+    return np.where(denominator > 1e-12, np.clip(scores, -1.0, 1.0), 0.0)
